@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>寝過ごし防止くん Pro</title>
+    <style>
+        body { font-family: -apple-system, sans-serif; background: #f4f7f9; color: #333; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        .card { background: white; width: 100%; max-width: 400px; padding: 25px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); box-sizing: border-box; }
+        h2 { margin-top: 0; color: #007aff; font-size: 1.5rem; }
+        .input-group { text-align: left; margin-bottom: 15px; }
+        label { font-size: 0.8rem; color: #666; font-weight: bold; margin-left: 5px; }
+        input { width: 100%; padding: 12px; margin-top: 5px; border: 1px solid #ddd; border-radius: 10px; font-size: 1rem; box-sizing: border-box; -webkit-appearance: none; }
+        button { background: #007aff; color: white; border: none; padding: 18px; border-radius: 15px; font-size: 1.1rem; font-weight: bold; width: 100%; margin-top: 10px; transition: 0.2s; }
+        button:active { transform: scale(0.98); background: #0056b3; }
+        #status { margin-top: 25px; padding: 15px; background: #eef2ff; border-radius: 10px; font-family: monospace; font-size: 0.9rem; line-height: 1.6; color: #444; width: 100%; box-sizing: border-box; }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <h2>😴 寝過ごし防止くん</h2>
+        
+        <div class="input-group">
+            <label>目的地の緯度（Googleマップから）</label>
+            <input type="number" id="lat" value="35.0164" step="0.0001">
+        </div>
+
+        <div class="input-group">
+            <label>目的地の経度</label>
+            <input type="number" id="lon" value="135.7725" step="0.0001">
+        </div>
+
+        <div class="input-group">
+            <label>通知距離 (km) ※0.5がおすすめ</label>
+            <input type="number" id="dist" value="0.5" step="0.1">
+        </div>
+
+        <button id="startBtn" onclick="toggleTracking()">見守り開始</button>
+        
+        <div id="status">目的地をセットして<br>開始ボタンを押してください</div>
+    </div>
+
+    <audio id="alarmAudio" loop src="https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg"></audio>
+
+    <script>
+        let watchId = null;
+        const audio = document.getElementById('alarmAudio');
+
+        function toggleTracking() {
+            const btn = document.getElementById('startBtn');
+            if (watchId) {
+                navigator.geolocation.clearWatch(watchId);
+                watchId = null;
+                audio.pause();
+                audio.currentTime = 0;
+                btn.innerText = "見守り開始";
+                btn.style.background = "#007aff";
+                document.getElementById('status').innerText = "停止しました";
+            } else {
+                startTracking();
+                btn.innerText = "監視中（停止するにはタップ）";
+                btn.style.background = "#ff3b30";
+                // iOSの制限解除のため、空再生
+                audio.play().then(() => audio.pause());
+            }
+        }
+
+        function startTracking() {
+            const targetLat = parseFloat(document.getElementById('lat').value);
+            const targetLon = parseFloat(document.getElementById('lon').value);
+            const targetDist = parseFloat(document.getElementById('dist').value);
+
+            if (!navigator.geolocation) {
+                alert("GPS非対応です");
+                return;
+            }
+
+            watchId = navigator.geolocation.watchPosition(pos => {
+                const d = calcDist(pos.coords.latitude, pos.coords.longitude, targetLat, targetLon);
+                document.getElementById('status').innerText = 
+                    `📍 現在：${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}\n` +
+                    `🏁 残り：${d.toFixed(3)} km\n` +
+                    `⏰ 設定：${targetDist} km以内`;
+                
+                if (d < targetDist) {
+                    audio.play();
+                    alert("⚠️ 到着しました！起きてください！");
+                }
+            }, err => {
+                document.getElementById('status').innerText = "GPSエラー: " + err.message;
+            }, { enableHighAccuracy: true });
+        }
+
+        function calcDist(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2-lat1)*Math.PI/180;
+            const dLon = (lon2-lon1)*Math.PI/180;
+            const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        }
+    </script>
+</body>
+</html>
